@@ -23,6 +23,9 @@ impl Config {
 }
 
 pub fn load() -> Result<Config, String> {
+    if config_home().is_none() {
+        return Ok(Config::default());
+    }
     let path = config_path();
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,

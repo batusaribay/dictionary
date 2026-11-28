@@ -13,7 +13,7 @@ impl RenderOptions {
     pub fn new(limit: Option<usize>, theme: Theme) -> Self {
         Self {
             limit,
-            width: terminal_width().clamp(48, 100),
+            width: terminal_width().clamp(20, 100),
             theme,
         }
     }
@@ -189,7 +189,8 @@ pub fn terminal_width() -> usize {
     std::env::var("COLUMNS")
         .ok()
         .and_then(|columns| columns.parse::<usize>().ok())
-        .filter(|columns| *columns >= 40)
+        .filter(|columns| *columns >= 20)
+        .or_else(|| terminal_size::terminal_size().map(|(width, _)| usize::from(width.0)))
         .unwrap_or(90)
 }
 

@@ -16,6 +16,7 @@ use wordnet::{Lookup, WordNet};
 const PROJECT_LICENSE: &str = include_str!("../LICENSE");
 const WORDNET_LICENSE: &str = include_str!("../assets/wordnet/LICENSE");
 const DEFAULT_LIMIT: usize = 5;
+const MAX_STDIN_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -82,7 +83,7 @@ fn main() -> ExitCode {
         Ok(config) => config,
         Err(error) => {
             eprintln!("dictionary: {error}");
-            return ExitCode::from(2);
+            return ExitCode::from(1);
         }
     };
     let limit = if cli.all {
@@ -99,7 +100,7 @@ fn main() -> ExitCode {
             Ok(words) => words,
             Err(error) => {
                 eprintln!("dictionary: could not read stdin: {error}");
-                return ExitCode::from(2);
+                return ExitCode::from(1);
             }
         },
     };
@@ -109,13 +110,22 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
+    let suggest = words.len() == 1;
+    let lookup_word = |word: &str| {
+        if suggest {
+            dictionary.lookup(word)
+        } else {
+            dictionary.lookup_without_suggestions(word)
+        }
+    };
+
     let mut all_found = true;
 
     if cli.json {
         let results: Vec<_> = words
             .iter()
             .map(|word| {
-                let lookup = dictionary.lookup(word);
+                let lookup = lookup_word(word);
                 all_found &= lookup.found;
                 lookup_json(&limited_lookup(&lookup, limit))
             })
@@ -137,7 +147,7 @@ fn main() -> ExitCode {
             if index > 0 {
                 output.push('\n');
             }
-            let lookup = dictionary.lookup(word);
+            let lookup = lookup_word(word);
             all_found &= lookup.found;
             output.push_str(&render_lookup(&lookup, &options));
         }
@@ -172,7 +182,16 @@ fn parse_limit(value: &str) -> Result<usize, String> {
 
 fn read_words_from_stdin() -> io::Result<Vec<String>> {
     let mut input = String::new();
-    io::stdin().read_to_string(&mut input)?;
+    io::stdin()
+        .lock()
+        .take(MAX_STDIN_BYTES + 1)
+        .read_to_string(&mut input)?;
+    if input.len() as u64 > MAX_STDIN_BYTES {
+        return Err(io::Error::other(format!(
+            "input exceeds the {MAX_STDIN_BYTES}-byte stdin limit"
+        )));
+    }
+    let input = input.trim_start_matches('\u{feff}');
     Ok(input
         .lines()
         .map(str::trim)
@@ -209,7 +228,7 @@ fn output_error(error: io::Error) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         eprintln!("dictionary: could not write stdout: {error}");
-        ExitCode::from(2)
+        ExitCode::from(1)
     }
 }
 

@@ -178,11 +178,12 @@ impl Dictionary {
         }
     }
 
-    fn lookup(&self, raw: &str) -> Lookup {
+    fn lookup(&self, raw: &str, suggest: bool) -> Lookup {
         let query = raw.trim().to_string();
+        let exact_key = normalize_exact(&query);
         let key = normalize(&query);
 
-        if key.is_empty() {
+        if exact_key.is_empty() && key.is_empty() {
             return Lookup {
                 query,
                 found: false,
@@ -193,9 +194,10 @@ impl Dictionary {
             };
         }
 
-        let (mut matched, mut groups) = self.find(&key);
+        let (mut matched, mut groups) = self.find(&exact_key);
+        let exact = !groups.is_empty();
 
-        if groups.is_empty() {
+        if groups.is_empty() && !key.is_empty() {
             let bases: Vec<String> = self
                 .files
                 .iter()
@@ -208,7 +210,7 @@ impl Dictionary {
             }
         }
 
-        if groups.is_empty() {
+        if groups.is_empty() && !key.is_empty() {
             let mut best: Option<(usize, Option<String>, Vec<PosGroup>)> = None;
             for candidate in morph_candidates(&key) {
                 let (candidate_match, candidate_groups) = self.find(&candidate);
@@ -233,7 +235,7 @@ impl Dictionary {
         }
 
         let found = !groups.is_empty();
-        let resolved_from = if found {
+        let resolved_from = if found && !exact {
             matched
                 .as_deref()
                 .map(normalize)
@@ -245,13 +247,17 @@ impl Dictionary {
 
         // Preserve the user's capitalization for exact matches ("NASA", "U.S.").
         if found && resolved_from.is_none() {
-            let display = display_form(&query);
+            let display = if exact {
+                display_exact(&query)
+            } else {
+                display_form(&query)
+            };
             if !display.is_empty() {
                 matched = Some(display);
             }
         }
 
-        let suggestions = if found {
+        let suggestions = if found || !suggest || key.is_empty() {
             Vec::new()
         } else {
             self.suggest(&key, 5)
@@ -427,7 +433,11 @@ impl WordNet {
     }
 
     pub fn lookup(&self, word: &str) -> Lookup {
-        self.dictionary.lookup(word)
+        self.dictionary.lookup(word, true)
+    }
+
+    pub fn lookup_without_suggestions(&self, word: &str) -> Lookup {
+        self.dictionary.lookup(word, false)
     }
 }
 
@@ -601,8 +611,14 @@ fn split_gloss(gloss: &str) -> (String, Vec<String>) {
 
 /// Normalize a user query to the key format used by WordNet.
 pub fn normalize(input: &str) -> String {
-    let cleaned = cleaned_input(input);
+    normalize_cleaned(&cleaned_input(input))
+}
 
+fn normalize_exact(input: &str) -> String {
+    normalize_cleaned(&trimmed_input(input))
+}
+
+fn normalize_cleaned(cleaned: &str) -> String {
     let mut result = String::new();
     for part in cleaned.split_whitespace() {
         if !result.is_empty() {
@@ -629,11 +645,22 @@ fn display_form(input: &str) -> String {
         .join(" ")
 }
 
-fn cleaned_input(input: &str) -> String {
-    let mut cleaned = input
+fn display_exact(input: &str) -> String {
+    trimmed_input(input)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn trimmed_input(input: &str) -> String {
+    input
         .trim()
         .trim_matches(|c: char| c.is_whitespace() || matches!(c, '"' | '\u{201c}' | '\u{201d}'))
-        .to_string();
+        .to_string()
+}
+
+fn cleaned_input(input: &str) -> String {
+    let mut cleaned = trimmed_input(input);
     cleaned = cleaned
         .trim_end_matches([',', ';', ':', '!', '?'])
         .to_string();
@@ -815,6 +842,16 @@ mod tests {
         assert_eq!(normalize("serendipity."), "serendipity");
         assert_eq!(normalize("U.S."), "u.s.");
         assert_eq!(display_form("  Ice   Cream "), "Ice Cream");
+    }
+
+    #[test]
+    fn exact_keys_keep_trailing_punctuation() {
+        assert_eq!(normalize_exact("Etc."), "etc.");
+        assert_eq!(normalize_exact("Maitre d’"), "maitre_d'");
+        let dictionary = WordNet::new();
+        let lookup = dictionary.lookup("etc.");
+        assert!(lookup.found);
+        assert_eq!(lookup.matched.as_deref(), Some("etc."));
     }
 
     #[test]
