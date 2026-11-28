@@ -26,8 +26,10 @@ rules otherwise handle plurals, past tenses, and contractions. Each synset
 becomes a definition, examples, and synonyms, grouped by part of speech with the
 most common first.
 
-Output wraps to the terminal width and stays plain text. JSON is available for
-scripts. Nothing is fetched, cached, or sent anywhere.
+Output wraps to the terminal width and stays plain text. Long results are paged
+one screen at a time when stdout is a terminal: Enter shows the next page and
+`q` quits. Piped output is never paged; `--no-pager` or `NO_PAGER=1` disables
+it. JSON is available for scripts. Nothing is fetched, cached, or sent anywhere.
 
 ## Usage
 
@@ -41,6 +43,7 @@ Options:
   -a, --all           Show every sense and example instead of the first 5 per part of speech
   -n, --limit <N>     Maximum senses per part of speech (default: 5)
       --json          Print JSON instead of formatted text (respects --limit)
+      --no-pager      Print formatted text without paging it
       --license       Print license information and exit
       --color <WHEN>  Color output: auto, always, or never [default: auto]
   -h, --help          Print help

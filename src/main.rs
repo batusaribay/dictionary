@@ -1,4 +1,5 @@
 mod config;
+mod pager;
 mod render;
 mod theme;
 mod wordnet;
@@ -45,6 +46,10 @@ struct Cli {
     /// Print JSON instead of formatted text (respects --limit)
     #[arg(long)]
     json: bool,
+
+    /// Print formatted text without paging it
+    #[arg(long)]
+    no_pager: bool,
 
     /// Print license information and exit
     #[arg(long)]
@@ -131,17 +136,23 @@ fn main() -> ExitCode {
             return output_error(error);
         }
     } else {
+        let mut output = String::new();
         for (index, word) in words.iter().enumerate() {
-            if index > 0
-                && let Err(error) = write_output("\n")
-            {
-                return output_error(error);
+            if index > 0 {
+                output.push('\n');
             }
             let lookup = dictionary.lookup(word);
             all_found &= lookup.found;
-            if let Err(error) = write_output(&render_lookup(&lookup, &options)) {
-                return output_error(error);
-            }
+            output.push_str(&render_lookup(&lookup, &options));
+        }
+
+        let result = if cli.no_pager {
+            write_output(&output)
+        } else {
+            pager::page(&output, options.theme.enabled())
+        };
+        if let Err(error) = result {
+            return output_error(error);
         }
     }
 
@@ -222,4 +233,18 @@ fn print_license() -> io::Result<()> {
         writeln!(stdout)?;
     }
     stdout.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paging_can_be_disabled() {
+        let cli = Cli::parse_from(["dictionary", "--no-pager", "rust"]);
+        assert!(cli.no_pager);
+
+        let cli = Cli::parse_from(["dictionary", "rust"]);
+        assert!(!cli.no_pager);
+    }
 }
