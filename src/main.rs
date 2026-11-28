@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use clap::{CommandFactory, Parser};
 use render::{DEFAULT_EXAMPLE_LIMIT, RenderOptions, render_lookup};
 use serde_json::json;
-use theme::{ColorMode, Theme};
+use theme::Theme;
 use wordnet::{Lookup, WordNet};
 
 const PROJECT_LICENSE: &str = include_str!("../LICENSE");
@@ -54,10 +54,6 @@ struct Cli {
     /// Print license information and exit
     #[arg(long)]
     license: bool,
-
-    /// Color output: auto, always, or never
-    #[arg(long, value_enum, default_value = "auto", value_name = "WHEN")]
-    color: ColorMode,
 }
 
 fn main() -> ExitCode {
@@ -94,7 +90,7 @@ fn main() -> ExitCode {
     } else {
         Some(cli.limit.or(config.limit).unwrap_or(DEFAULT_LIMIT))
     };
-    let options = RenderOptions::new(limit, Theme::from_env(cli.color));
+    let options = RenderOptions::new(limit, Theme::from_env());
     let dictionary = WordNet::new();
 
     let words = match cli.word {

@@ -33,8 +33,8 @@ fn stdout(output: &Output) -> String {
 }
 
 #[test]
-fn json_limits_output_and_ignores_color() {
-    let out = dictionary(&["--json", "--color", "always", "--limit", "1", "run"]);
+fn json_limits_output_and_has_no_color() {
+    let out = dictionary(&["--json", "--limit", "1", "run"]);
     assert!(out.status.success());
     let text = stdout(&out);
     assert!(!text.contains('\u{1b}'));
@@ -65,7 +65,7 @@ fn reads_multiple_lookups_from_stdin() {
 
 #[test]
 fn missing_queries_cannot_inject_terminal_controls() {
-    let out = dictionary(&["--color", "never", "missing\u{1b}[31m\nword"]);
+    let out = dictionary(&["missing\u{1b}[31m\nword"]);
     assert_eq!(out.status.code(), Some(1));
     let text = stdout(&out);
     assert!(!text.contains('\u{1b}'));

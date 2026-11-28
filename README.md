@@ -45,7 +45,6 @@ Options:
       --json          Print JSON instead of formatted text (respects --limit)
       --no-pager      Print formatted text without paging it
       --license       Print license information and exit
-      --color <WHEN>  Color output: auto, always, or never [default: auto]
   -h, --help          Print help
   -V, --version       Print version
 ```
