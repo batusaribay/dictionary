@@ -27,9 +27,9 @@ becomes a definition, examples, and synonyms, grouped by part of speech with the
 most common first.
 
 Output wraps to the terminal width, up to 100 columns, and stays plain text.
-Long results are paged one screen at a time when stdout is a terminal: Enter
-shows the next page and `q` quits. Piped output is never paged; `--no-pager` or
-`NO_PAGER=1` disables it. JSON is available for scripts. Nothing is fetched,
+Output goes to stdout by default. `--pager` opens it in less, `--editor` opens
+it in `$EDITOR`, and `--slow` prints at 1200 characters per minute. The three
+flags are mutually exclusive. JSON is available for scripts. Nothing is fetched,
 cached, or sent anywhere.
 
 ## Usage
@@ -44,7 +44,9 @@ Options:
   -a, --all           Show every sense and example instead of the first 5 per part of speech
   -n, --limit <N>     Maximum senses per part of speech (default: 5)
       --json          Print JSON instead of formatted text (respects --limit)
-      --no-pager      Print formatted text without paging it
+      --pager         Page output through less
+      --editor        Open output in $EDITOR
+      --slow          Print output at 1200 characters per minute
       --license       Print license information and exit
   -h, --help          Print help
   -V, --version       Print version

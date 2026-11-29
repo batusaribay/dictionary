@@ -29,7 +29,6 @@ impl Theme {
         }
     }
 
-    #[cfg(test)]
     pub const fn plain() -> Self {
         Self { enabled: false }
     }
@@ -37,10 +36,6 @@ impl Theme {
     #[cfg(test)]
     pub const fn always() -> Self {
         Self { enabled: true }
-    }
-
-    pub fn enabled(self) -> bool {
-        self.enabled
     }
 
     pub fn paint(self, role: Role, text: &str) -> String {

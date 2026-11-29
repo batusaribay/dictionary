@@ -1,5 +1,5 @@
 mod config;
-mod pager;
+mod output;
 mod render;
 mod theme;
 mod wordnet;
@@ -48,9 +48,17 @@ struct Cli {
     #[arg(long)]
     json: bool,
 
-    /// Print formatted text without paging it
-    #[arg(long)]
-    no_pager: bool,
+    /// Page long output through less
+    #[arg(long, conflicts_with_all = ["editor", "slow", "json"])]
+    pager: bool,
+
+    /// Open output in $EDITOR
+    #[arg(long, conflicts_with_all = ["pager", "slow", "json"])]
+    editor: bool,
+
+    /// Print output at 1200 characters per minute
+    #[arg(long, conflicts_with_all = ["pager", "editor", "json"])]
+    slow: bool,
 
     /// Print license information and exit
     #[arg(long)]
@@ -91,7 +99,19 @@ fn main() -> ExitCode {
     } else {
         Some(cli.limit.or(config.limit).unwrap_or(DEFAULT_LIMIT))
     };
-    let options = RenderOptions::new(limit, Theme::from_env());
+    let mode = match output::Mode::resolve(cli.pager, cli.editor, cli.slow) {
+        Ok(mode) => mode,
+        Err(error) => {
+            eprintln!("dictionary: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let theme = if mode.decorated() {
+        Theme::from_env()
+    } else {
+        Theme::plain()
+    };
+    let options = RenderOptions::new(limit, theme);
     let dictionary = WordNet::new();
 
     let words = match cli.word {
@@ -152,11 +172,7 @@ fn main() -> ExitCode {
             output.push_str(&render_lookup(&lookup, &options));
         }
 
-        let result = if cli.no_pager {
-            write_output(&output)
-        } else {
-            pager::page(&output, options.theme.enabled())
-        };
+        let result = output::write(&output, mode);
         if let Err(error) = result {
             return output_error(error);
         }
@@ -255,11 +271,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn paging_can_be_disabled() {
-        let cli = Cli::parse_from(["dictionary", "--no-pager", "rust"]);
-        assert!(cli.no_pager);
-
-        let cli = Cli::parse_from(["dictionary", "rust"]);
-        assert!(!cli.no_pager);
+    fn output_modes_conflict() {
+        assert!(Cli::try_parse_from(["dictionary", "--pager", "--editor", "rust"]).is_err());
+        assert!(Cli::try_parse_from(["dictionary", "--slow", "rust"]).is_ok());
+        assert!(Cli::try_parse_from(["dictionary", "rust"]).is_ok());
     }
 }
