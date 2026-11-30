@@ -43,7 +43,7 @@ impl Theme {
             return text.to_string();
         }
         let code = match role {
-            Role::Heading => "1;36",
+            Role::Heading => "1;97",
             Role::Bold => "1",
             Role::Muted => "2",
         };
