@@ -247,7 +247,7 @@ mod tests {
             theme: Theme::always(),
         };
         let rendered = render_lookup(&sample_lookup(), &options);
-        assert!(rendered.contains("\x1b[1;97mtest\x1b[0m"));
+        assert!(rendered.contains("\x1b[1;36mtest\x1b[0m"));
         assert!(rendered.contains("\x1b[2mnoun\x1b[0m"));
         assert!(rendered.contains("\x1b[1m1.\x1b[0m"));
     }
