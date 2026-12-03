@@ -49,15 +49,11 @@ struct Cli {
     json: bool,
 
     /// Page long output through less
-    #[arg(long, conflicts_with_all = ["editor", "slow", "json"])]
+    #[arg(long, conflicts_with_all = ["slow", "json"])]
     pager: bool,
 
-    /// Open output in $EDITOR
-    #[arg(long, conflicts_with_all = ["pager", "slow", "json"])]
-    editor: bool,
-
     /// Print output at 1200 characters per minute
-    #[arg(long, conflicts_with_all = ["pager", "editor", "json"])]
+    #[arg(long, conflicts_with_all = ["pager", "json"])]
     slow: bool,
 
     /// Print license information and exit
@@ -99,7 +95,7 @@ fn main() -> ExitCode {
     } else {
         Some(cli.limit.or(config.limit).unwrap_or(DEFAULT_LIMIT))
     };
-    let mode = match output::Mode::resolve(cli.pager, cli.editor, cli.slow) {
+    let mode = match output::Mode::resolve(cli.pager, cli.slow) {
         Ok(mode) => mode,
         Err(error) => {
             eprintln!("dictionary: {error}");
@@ -272,7 +268,7 @@ mod tests {
 
     #[test]
     fn output_modes_conflict() {
-        assert!(Cli::try_parse_from(["dictionary", "--pager", "--editor", "rust"]).is_err());
+        assert!(Cli::try_parse_from(["dictionary", "--pager", "--slow", "rust"]).is_err());
         assert!(Cli::try_parse_from(["dictionary", "--slow", "rust"]).is_ok());
         assert!(Cli::try_parse_from(["dictionary", "rust"]).is_ok());
     }
