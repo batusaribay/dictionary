@@ -48,7 +48,7 @@ struct Cli {
     #[arg(long)]
     json: bool,
 
-    /// Page long output through less
+    /// Page output through $PAGER, or less
     #[arg(long, conflicts_with_all = ["slow", "json"])]
     pager: bool,
 
@@ -102,6 +102,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Err(error) = output::require_terminal(mode) {
+        eprintln!("dictionary: {error}");
+        return ExitCode::from(2);
+    }
     let theme = if mode.decorated() {
         Theme::from_env()
     } else {

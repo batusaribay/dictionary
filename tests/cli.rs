@@ -94,3 +94,10 @@ fn rejects_a_zero_limit() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("limit must be at least 1"));
 }
+
+#[test]
+fn pager_requires_a_terminal() {
+    let out = dictionary(&["--pager", "run"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("needs a terminal"));
+}

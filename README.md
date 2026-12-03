@@ -27,8 +27,9 @@ becomes a definition, examples, and synonyms, grouped by part of speech with the
 most common first.
 
 Output wraps to the terminal width, up to 100 columns, and stays plain text.
-Output goes to stdout by default. `--pager` opens it in less and `--slow`
-prints at 1200 characters per minute. The two flags are mutually exclusive.
+Output goes to stdout by default. `--pager` uses `$PAGER`, or less when it is
+unset, and `--slow` prints at 1200 characters per minute. The two flags are
+mutually exclusive.
 JSON is available for scripts. Nothing is fetched, cached, or sent anywhere.
 
 ## Usage
@@ -43,7 +44,7 @@ Options:
   -a, --all           Show every sense and example instead of the first 5 per part of speech
   -n, --limit <N>     Maximum senses per part of speech (default: 5)
       --json          Print JSON instead of formatted text (respects --limit)
-      --pager         Page output through less
+      --pager         Page output through $PAGER, or less
       --slow          Print output at 1200 characters per minute
       --license       Print license information and exit
   -h, --help          Print help
