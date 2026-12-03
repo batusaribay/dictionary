@@ -1,5 +1,5 @@
 use crate::theme::{Role, Theme};
-use crate::wordnet::Lookup;
+use crate::wordnet::{Lookup, Relation};
 
 pub const DEFAULT_EXAMPLE_LIMIT: usize = 2;
 
@@ -57,6 +57,7 @@ pub fn render_lookup(lookup: &Lookup, options: &RenderOptions) -> String {
                 &sense.definition,
                 &sense.examples,
                 &sense.synonyms,
+                &sense.relations,
                 options,
             );
         }
@@ -85,6 +86,7 @@ fn render_sense(
     definition: &str,
     examples: &[String],
     synonyms: &[String],
+    relations: &[Relation],
     options: &RenderOptions,
 ) {
     let number = format!("{number}.");
@@ -120,20 +122,45 @@ fn render_sense(
     }
 
     if !synonyms.is_empty() {
-        let label = "synonyms: ";
-        let joined = synonyms.join(", ");
-        let indent = 6;
-        let available = options.width.saturating_sub(indent + label.len()).max(20);
-        for (line_index, line) in textwrap::wrap(&joined, available).iter().enumerate() {
-            if line_index == 0 {
-                output.push_str(&" ".repeat(indent));
-                output.push_str(&options.theme.paint(Role::Muted, label));
-            } else {
-                output.push_str(&" ".repeat(indent + label.len()));
-            }
-            output.push_str(line);
-            output.push('\n');
+        push_labeled(
+            output,
+            "synonyms: ",
+            &synonyms.join(", "),
+            6,
+            options.width,
+            options.theme,
+        );
+    }
+
+    for relation in relations {
+        let shown = relation.words.len().min(12);
+        let mut text = relation.words[..shown].join(", ");
+        if relation.words.len() > shown {
+            text.push_str(&format!(" (+{} more)", relation.words.len() - shown));
         }
+        let label = format!("{}: ", relation.kind);
+        push_labeled(output, &label, &text, 6, options.width, options.theme);
+    }
+}
+
+fn push_labeled(
+    output: &mut String,
+    label: &str,
+    text: &str,
+    indent: usize,
+    width: usize,
+    theme: Theme,
+) {
+    let available = width.saturating_sub(indent + label.len()).max(20);
+    for (line_index, line) in textwrap::wrap(text, available).iter().enumerate() {
+        if line_index == 0 {
+            output.push_str(&" ".repeat(indent));
+            output.push_str(&theme.paint(Role::Muted, label));
+        } else {
+            output.push_str(&" ".repeat(indent + label.len()));
+        }
+        output.push_str(line);
+        output.push('\n');
     }
 }
 
@@ -212,11 +239,13 @@ mod tests {
                         definition: "a procedure intended to establish the quality, performance, or reliability of something".to_string(),
                         examples: vec!["the test was successful".to_string()],
                         synonyms: vec!["trial".to_string(), "check".to_string()],
+                        relations: Vec::new(),
                     },
                     Sense {
                         definition: "a short written or spoken examination".to_string(),
                         examples: Vec::new(),
                         synonyms: Vec::new(),
+                        relations: Vec::new(),
                     },
                 ],
             }],
@@ -290,5 +319,68 @@ mod tests {
         let rendered = render_lookup(&lookup, &options);
         assert!(!rendered.contains('\u{1b}'));
         assert!(rendered.contains("No entry for “missing [31m word”."));
+    }
+
+    #[test]
+    fn renders_synonyms_and_relations() {
+        let lookup = Lookup {
+            query: "able".to_string(),
+            found: true,
+            matched: Some("able".to_string()),
+            resolved_from: None,
+            groups: vec![PosGroup {
+                part_of_speech: "adjective",
+                senses: vec![Sense {
+                    definition: "having the necessary means".to_string(),
+                    examples: Vec::new(),
+                    synonyms: vec!["capable".to_string()],
+                    relations: vec![Relation {
+                        kind: "antonyms",
+                        words: vec!["unable".to_string()],
+                    }],
+                }],
+            }],
+            suggestions: Vec::new(),
+        };
+        let options = RenderOptions {
+            limit: None,
+            width: 80,
+            theme: Theme::plain(),
+        };
+        let rendered = render_lookup(&lookup, &options);
+        assert!(rendered.contains("synonyms: capable"));
+        assert!(rendered.contains("antonyms: unable"));
+    }
+
+    #[test]
+    fn caps_long_relation_lists() {
+        let lookup = Lookup {
+            query: "entity".to_string(),
+            found: true,
+            matched: Some("entity".to_string()),
+            resolved_from: None,
+            groups: vec![PosGroup {
+                part_of_speech: "noun",
+                senses: vec![Sense {
+                    definition: "something that exists".to_string(),
+                    examples: Vec::new(),
+                    synonyms: Vec::new(),
+                    relations: vec![Relation {
+                        kind: "hyponyms",
+                        words: (0..20).map(|index| format!("word{index}")).collect(),
+                    }],
+                }],
+            }],
+            suggestions: Vec::new(),
+        };
+        let options = RenderOptions {
+            limit: None,
+            width: 80,
+            theme: Theme::plain(),
+        };
+        let rendered = render_lookup(&lookup, &options);
+        assert!(rendered.contains("word11"));
+        assert!(rendered.contains("(+8 more)"));
+        assert!(!rendered.contains("word12"));
     }
 }

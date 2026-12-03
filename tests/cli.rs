@@ -101,3 +101,134 @@ fn pager_requires_a_terminal() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("needs a terminal"));
 }
+
+static NEXT_CONFIG: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn dictionary_with_config(args: &[&str], contents: &str) -> Output {
+    let dir = std::env::temp_dir().join(format!(
+        "dictionary-config-test-{}-{}",
+        std::process::id(),
+        NEXT_CONFIG.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("dictionary")).unwrap();
+    std::fs::write(dir.join("dictionary/config.toml"), contents).unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_dictionary"))
+        .args(args)
+        .env("XDG_CONFIG_HOME", &dir)
+        .stdin(Stdio::null())
+        .output()
+        .expect("failed to run dictionary");
+
+    std::fs::remove_dir_all(&dir).unwrap();
+    out
+}
+
+#[test]
+fn config_limit_applies() {
+    let out = dictionary_with_config(&["--json", "run"], "limit = 1");
+    assert!(out.status.success());
+    let lookup: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    for group in lookup["groups"].as_array().expect("groups") {
+        assert_eq!(group["senses"].as_array().expect("senses").len(), 1);
+    }
+}
+
+#[test]
+fn flags_override_config_limit() {
+    let out = dictionary_with_config(&["--json", "--limit", "3", "run"], "limit = 1");
+    assert!(out.status.success());
+    let lookup: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    assert!(
+        lookup["groups"]
+            .as_array()
+            .expect("groups")
+            .iter()
+            .any(|group| group["senses"].as_array().expect("senses").len() == 3)
+    );
+}
+
+#[test]
+fn all_overrides_config_limit() {
+    let out = dictionary_with_config(&["--json", "--all", "run"], "limit = 1");
+    assert!(out.status.success());
+    let lookup: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    assert!(
+        lookup["groups"]
+            .as_array()
+            .expect("groups")
+            .iter()
+            .any(|group| group["senses"].as_array().expect("senses").len() > 1)
+    );
+}
+
+#[test]
+fn filters_by_part_of_speech() {
+    let out = dictionary(&["--json", "--pos", "verb", "run"]);
+    assert!(out.status.success());
+    let lookup: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    for group in lookup["groups"].as_array().expect("groups") {
+        assert_eq!(group["part_of_speech"], "verb");
+    }
+
+    let out = dictionary(&["--pos", "nonsense", "run"]);
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn exact_lookup_skips_inflection() {
+    let out = dictionary(&["--exact", "ran"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stdout(&out).contains("No entry"));
+
+    let out = dictionary(&["--exact", "run"]);
+    assert!(out.status.success());
+}
+
+#[test]
+fn suggest_forces_batch_suggestions() {
+    let out = dictionary_with_stdin(&["--json", "--suggest"], "serendipitty\nrun\n");
+    assert_eq!(out.status.code(), Some(1));
+    let lookups: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    let lookups = lookups.as_array().expect("lookup array");
+    assert!(
+        lookups[0]["suggestions"]
+            .as_array()
+            .is_some_and(|words| words.iter().any(|word| word == "serendipity"))
+    );
+    assert!(lookups[1].get("suggestions").is_none());
+}
+
+#[test]
+fn batch_input_skips_suggestions_by_default() {
+    let out = dictionary_with_stdin(&["--json"], "serendipitty\nrun\n");
+    assert_eq!(out.status.code(), Some(1));
+    let lookups: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    assert!(lookups[0].get("suggestions").is_none());
+}
+
+#[test]
+fn dash_reads_words_from_stdin() {
+    let out = dictionary_with_stdin(&["--json", "-"], "run\n");
+    assert!(out.status.success());
+    let lookup: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    assert_eq!(lookup["query"], "run");
+}
+
+#[test]
+fn json_includes_relations() {
+    let out = dictionary(&["--json", "--limit", "1", "able"]);
+    assert!(out.status.success());
+    let lookup: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("valid JSON");
+    assert!(
+        lookup["groups"][0]["senses"][0]["relations"]
+            .as_array()
+            .is_some_and(|relations| relations.iter().any(|relation| {
+                relation["kind"] == "antonyms"
+                    && relation["words"]
+                        .as_array()
+                        .is_some_and(|words| words.iter().any(|word| word == "unable"))
+            }))
+    );
+}

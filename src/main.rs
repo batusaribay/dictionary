@@ -11,7 +11,7 @@ use clap::{CommandFactory, Parser};
 use render::{DEFAULT_EXAMPLE_LIMIT, RenderOptions, render_lookup};
 use serde_json::json;
 use theme::Theme;
-use wordnet::{Lookup, WordNet};
+use wordnet::{Lookup, Pos, WordNet};
 
 const PROJECT_LICENSE: &str = include_str!("../LICENSE");
 const WORDNET_LICENSE: &str = include_str!("../assets/wordnet/LICENSE");
@@ -47,6 +47,18 @@ struct Cli {
     /// Print JSON instead of formatted text (respects --limit)
     #[arg(long)]
     json: bool,
+
+    /// Only show one part of speech: noun, verb, adjective, or adverb
+    #[arg(long, value_name = "POS")]
+    pos: Option<String>,
+
+    /// Force spelling suggestions when reading several words
+    #[arg(long, conflicts_with = "exact")]
+    suggest: bool,
+
+    /// Match the exact key only, without inflection fallback or suggestions
+    #[arg(long)]
+    exact: bool,
 
     /// Page output through $PAGER, or less
     #[arg(long, conflicts_with_all = ["slow", "json"])]
@@ -113,10 +125,18 @@ fn main() -> ExitCode {
     };
     let options = RenderOptions::new(limit, theme);
     let dictionary = WordNet::new();
+    let pos = cli.pos.as_deref().map(|value| {
+        Pos::parse(value).unwrap_or_else(|| {
+            eprintln!(
+                "dictionary: unknown part of speech `{value}`; use noun, verb, adjective, or adverb"
+            );
+            std::process::exit(2);
+        })
+    });
 
-    let words = match cli.word {
-        Some(word) => vec![word],
-        None => match read_words_from_stdin() {
+    let words = match cli.word.as_deref() {
+        Some(word) if word != "-" => vec![word.to_string()],
+        _ => match read_words_from_stdin() {
             Ok(words) => words,
             Err(error) => {
                 eprintln!("dictionary: could not read stdin: {error}");
@@ -130,12 +150,14 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
-    let suggest = words.len() == 1;
+    let suggest = !cli.exact && (cli.suggest || words.len() == 1);
     let lookup_word = |word: &str| {
-        if suggest {
-            dictionary.lookup(word)
+        if cli.exact {
+            dictionary.lookup_exact(word, pos)
+        } else if suggest {
+            dictionary.lookup(word, pos)
         } else {
-            dictionary.lookup_without_suggestions(word)
+            dictionary.lookup_without_suggestions(word, pos)
         }
     };
 

@@ -27,7 +27,7 @@ const ADV_INDEX: &[u8] = include_bytes!("../assets/wordnet/index.adv.gz");
 const ADV_DATA: &[u8] = include_bytes!("../assets/wordnet/data.adv.gz");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Pos {
+pub enum Pos {
     Noun,
     Verb,
     Adjective,
@@ -52,6 +52,32 @@ impl Pos {
             Pos::Adverb => "adverb",
         }
     }
+
+    fn from_target(value: &str) -> Option<Self> {
+        match value {
+            "n" => Some(Self::Noun),
+            "v" => Some(Self::Verb),
+            "a" | "s" => Some(Self::Adjective),
+            "r" => Some(Self::Adverb),
+            _ => None,
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.to_lowercase().as_str() {
+            "noun" | "n" | "nouns" => Some(Self::Noun),
+            "verb" | "v" | "verbs" => Some(Self::Verb),
+            "adjective" | "adj" | "a" | "adjectives" => Some(Self::Adjective),
+            "adverb" | "adv" | "r" | "adverbs" => Some(Self::Adverb),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Relation {
+    pub kind: &'static str,
+    pub words: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -61,6 +87,8 @@ pub struct Sense {
     pub examples: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub synonyms: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub relations: Vec<Relation>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -98,6 +126,16 @@ struct Synset {
     words: Vec<String>,
     definition: String,
     examples: Vec<String>,
+    pointers: Vec<Pointer>,
+}
+
+#[derive(Debug)]
+struct Pointer {
+    symbol: String,
+    offset: u32,
+    target_pos: Pos,
+    /// Word index in the target synset, or 0 for a synset pointer.
+    target_word: usize,
 }
 
 struct PosFile {
@@ -178,7 +216,7 @@ impl Dictionary {
         }
     }
 
-    fn lookup(&self, raw: &str, suggest: bool) -> Lookup {
+    fn lookup(&self, raw: &str, suggest: bool, pos: Option<Pos>) -> Lookup {
         let query = raw.trim().to_string();
         let exact_key = normalize_exact(&query);
         let key = normalize(&query);
@@ -194,7 +232,7 @@ impl Dictionary {
             };
         }
 
-        let (mut matched, mut groups) = self.find(&exact_key);
+        let (mut matched, mut groups) = self.find(&exact_key, pos);
         let exact = !groups.is_empty();
 
         if groups.is_empty() && !key.is_empty() {
@@ -206,14 +244,14 @@ impl Dictionary {
                 .cloned()
                 .collect();
             if !bases.is_empty() {
-                (matched, groups) = self.find_many(&bases);
+                (matched, groups) = self.find_many(&bases, pos);
             }
         }
 
         if groups.is_empty() && !key.is_empty() {
             let mut best: Option<(usize, Option<String>, Vec<PosGroup>)> = None;
             for candidate in morph_candidates(&key) {
-                let (candidate_match, candidate_groups) = self.find(&candidate);
+                let (candidate_match, candidate_groups) = self.find(&candidate, pos);
                 if candidate_groups.is_empty() {
                     continue;
                 }
@@ -273,11 +311,52 @@ impl Dictionary {
         }
     }
 
-    fn find(&self, key: &str) -> (Option<String>, Vec<PosGroup>) {
+    fn lookup_exact(&self, raw: &str, pos: Option<Pos>) -> Lookup {
+        let query = raw.trim().to_string();
+        let key = normalize_exact(&query);
+
+        if key.is_empty() {
+            return Lookup {
+                query,
+                found: false,
+                matched: None,
+                resolved_from: None,
+                groups: Vec::new(),
+                suggestions: Vec::new(),
+            };
+        }
+
+        let (matched, groups) = self.find(&key, pos);
+        let found = !groups.is_empty();
+        let matched = if found {
+            let display = display_exact(&query);
+            if display.is_empty() {
+                matched
+            } else {
+                Some(display)
+            }
+        } else {
+            None
+        };
+
+        Lookup {
+            query,
+            found,
+            matched,
+            resolved_from: None,
+            groups,
+            suggestions: Vec::new(),
+        }
+    }
+
+    fn find(&self, key: &str, pos: Option<Pos>) -> (Option<String>, Vec<PosGroup>) {
         let mut matched = None;
         let mut groups: Vec<(usize, PosGroup)> = Vec::new();
 
         for file in &self.files {
+            if pos.is_some_and(|wanted| wanted != file.pos) {
+                continue;
+            }
             let Some(entry) = file.index().get(key) else {
                 continue;
             };
@@ -312,10 +391,13 @@ impl Dictionary {
                     }
                 }
 
+                let relations = self.relations(&synset, key);
+
                 senses.push(Sense {
                     definition: synset.definition,
                     examples: synset.examples,
                     synonyms,
+                    relations,
                 });
             }
 
@@ -337,7 +419,60 @@ impl Dictionary {
         )
     }
 
-    fn find_many(&self, bases: &[String]) -> (Option<String>, Vec<PosGroup>) {
+    fn relations(&self, synset: &Synset, key: &str) -> Vec<Relation> {
+        let mut relations: Vec<Relation> = Vec::new();
+        let mut seen = HashSet::new();
+
+        for pointer in &synset.pointers {
+            let Some(kind) = relation_label(&pointer.symbol) else {
+                continue;
+            };
+            let Some(file) = self
+                .files
+                .iter()
+                .find(|file| file.pos == pointer.target_pos)
+            else {
+                continue;
+            };
+            let Some(target) = file.synset_at(pointer.offset) else {
+                continue;
+            };
+
+            let words: Vec<&String> = if pointer.target_word > 0 {
+                target
+                    .words
+                    .get(pointer.target_word - 1)
+                    .into_iter()
+                    .collect()
+            } else {
+                target.words.iter().collect()
+            };
+
+            for word in words {
+                let normalized = normalize(word);
+                if normalized.is_empty() || normalized == key {
+                    continue;
+                }
+                if !seen.insert((kind, normalized)) {
+                    continue;
+                }
+                match relations.iter_mut().find(|relation| relation.kind == kind) {
+                    Some(relation) => relation.words.push(word.clone()),
+                    None => relations.push(Relation {
+                        kind,
+                        words: vec![word.clone()],
+                    }),
+                }
+            }
+        }
+
+        for relation in &mut relations {
+            relation.words.dedup();
+        }
+        relations
+    }
+
+    fn find_many(&self, bases: &[String], pos: Option<Pos>) -> (Option<String>, Vec<PosGroup>) {
         let mut matched: Vec<String> = Vec::new();
         let mut groups: Vec<PosGroup> = Vec::new();
         let mut seen_bases = HashSet::new();
@@ -346,7 +481,7 @@ impl Dictionary {
             if !seen_bases.insert(normalize(base)) {
                 continue;
             }
-            let (base_match, base_groups) = self.find(&normalize(base));
+            let (base_match, base_groups) = self.find(&normalize(base), pos);
             if base_groups.is_empty() {
                 continue;
             }
@@ -432,12 +567,16 @@ impl WordNet {
         }
     }
 
-    pub fn lookup(&self, word: &str) -> Lookup {
-        self.dictionary.lookup(word, true)
+    pub fn lookup(&self, word: &str, pos: Option<Pos>) -> Lookup {
+        self.dictionary.lookup(word, true, pos)
     }
 
-    pub fn lookup_without_suggestions(&self, word: &str) -> Lookup {
-        self.dictionary.lookup(word, false)
+    pub fn lookup_without_suggestions(&self, word: &str, pos: Option<Pos>) -> Lookup {
+        self.dictionary.lookup(word, false, pos)
+    }
+
+    pub fn lookup_exact(&self, word: &str, pos: Option<Pos>) -> Lookup {
+        self.dictionary.lookup_exact(word, pos)
     }
 }
 
@@ -565,8 +704,47 @@ fn parse_synset(line: &str) -> Option<Synset> {
     }
 
     let mut words = Vec::with_capacity(word_count);
-    for i in 0..word_count {
-        words.push(fields[4 + i * 2].replace('_', " "));
+    for index in 0..word_count {
+        words.push(clean_word(fields[4 + index * 2]));
+    }
+
+    let mut pointers = Vec::new();
+    let mut index = required_fields;
+    if let Some(count) = fields
+        .get(index)
+        .and_then(|value| value.parse::<usize>().ok())
+    {
+        index += 1;
+        for _ in 0..count {
+            let Some(symbol) = fields.get(index) else {
+                break;
+            };
+            let Some(offset) = fields
+                .get(index + 1)
+                .and_then(|value| value.parse::<u32>().ok())
+            else {
+                break;
+            };
+            let Some(target_pos) = fields
+                .get(index + 2)
+                .and_then(|value| Pos::from_target(value))
+            else {
+                break;
+            };
+            let Some(source_target) = fields
+                .get(index + 3)
+                .and_then(|value| u16::from_str_radix(value, 16).ok())
+            else {
+                break;
+            };
+            pointers.push(Pointer {
+                symbol: symbol.to_string(),
+                offset,
+                target_pos,
+                target_word: usize::from(source_target & 0xff),
+            });
+            index += 4;
+        }
     }
 
     let (definition, examples) = if gloss_start < line.len() {
@@ -579,7 +757,27 @@ fn parse_synset(line: &str) -> Option<Synset> {
         words,
         definition,
         examples,
+        pointers,
     })
+}
+
+fn clean_word(word: &str) -> String {
+    let word = word.replace('_', " ");
+    match word.find('(') {
+        Some(index) if word.ends_with(')') => word[..index].to_string(),
+        _ => word,
+    }
+}
+
+fn relation_label(symbol: &str) -> Option<&'static str> {
+    match symbol {
+        "!" => Some("antonyms"),
+        "@" | "@i" => Some("hypernyms"),
+        "~" | "~i" => Some("hyponyms"),
+        "*" => Some("similar to"),
+        "&" | "^" => Some("also see"),
+        _ => None,
+    }
 }
 
 fn split_gloss(gloss: &str) -> (String, Vec<String>) {
@@ -849,7 +1047,7 @@ mod tests {
         assert_eq!(normalize_exact("Etc."), "etc.");
         assert_eq!(normalize_exact("Maitre d’"), "maitre_d'");
         let dictionary = WordNet::new();
-        let lookup = dictionary.lookup("etc.");
+        let lookup = dictionary.lookup("etc.", None);
         assert!(lookup.found);
         assert_eq!(lookup.matched.as_deref(), Some("etc."));
     }
@@ -864,6 +1062,75 @@ mod tests {
             "good luck in making unexpected and fortunate discoveries"
         );
         assert!(synset.examples.is_empty());
+    }
+
+    #[test]
+    fn parses_relation_pointers() {
+        let line = "00001740 00 a 01 able 0 002 = 05200169 n 0000 ! 00002098 a 0101 | definition";
+        let synset = parse_synset(line).expect("synset should parse");
+        assert_eq!(synset.pointers.len(), 2);
+
+        let equal = &synset.pointers[0];
+        assert_eq!(equal.symbol, "=");
+        assert_eq!(equal.offset, 5_200_169);
+        assert_eq!(equal.target_pos, Pos::Noun);
+        assert_eq!(equal.target_word, 0);
+
+        let antonym = &synset.pointers[1];
+        assert_eq!(antonym.symbol, "!");
+        assert_eq!(antonym.offset, 2_098);
+        assert_eq!(antonym.target_pos, Pos::Adjective);
+        assert_eq!(antonym.target_word, 1);
+    }
+
+    #[test]
+    fn strips_adjective_markers_from_words() {
+        assert_eq!(clean_word("good(a)"), "good");
+        assert_eq!(clean_word("ice_cream"), "ice cream");
+        assert_eq!(clean_word("plain"), "plain");
+    }
+
+    #[test]
+    fn resolves_antonyms_and_related_words() {
+        let dictionary = WordNet::new();
+        let lookup = dictionary.lookup("able", None);
+        let relations = &lookup.groups[0].senses[0].relations;
+        assert!(relations.iter().any(|relation| {
+            relation.kind == "antonyms" && relation.words.contains(&"unable".to_string())
+        }));
+
+        let lookup = dictionary.lookup("dog", None);
+        let kinds: Vec<&str> = lookup.groups[0].senses[0]
+            .relations
+            .iter()
+            .map(|relation| relation.kind)
+            .collect();
+        assert!(kinds.contains(&"hypernyms"));
+        assert!(kinds.contains(&"hyponyms"));
+    }
+
+    #[test]
+    fn filters_by_part_of_speech() {
+        let dictionary = WordNet::new();
+        let lookup = dictionary.lookup("run", Some(Pos::Noun));
+        assert!(lookup.found);
+        assert!(
+            lookup
+                .groups
+                .iter()
+                .all(|group| group.part_of_speech == "noun")
+        );
+
+        let lookup = dictionary.lookup("serendipity", Some(Pos::Verb));
+        assert!(!lookup.found);
+    }
+
+    #[test]
+    fn exact_lookup_skips_inflection() {
+        let dictionary = WordNet::new();
+        assert!(dictionary.lookup("ran", None).found);
+        assert!(!dictionary.lookup_exact("ran", None).found);
+        assert!(dictionary.lookup_exact("run", None).found);
     }
 
     #[test]
@@ -894,10 +1161,22 @@ mod tests {
     #[test]
     fn resolves_common_contractions() {
         let dictionary = WordNet::new();
-        assert_eq!(dictionary.lookup("don't").matched.as_deref(), Some("do"));
-        assert_eq!(dictionary.lookup("isn't").matched.as_deref(), Some("be"));
-        assert_eq!(dictionary.lookup("you're").matched.as_deref(), Some("be"));
-        assert_eq!(dictionary.lookup("i've").matched.as_deref(), Some("have"));
+        assert_eq!(
+            dictionary.lookup("don't", None).matched.as_deref(),
+            Some("do")
+        );
+        assert_eq!(
+            dictionary.lookup("isn't", None).matched.as_deref(),
+            Some("be")
+        );
+        assert_eq!(
+            dictionary.lookup("you're", None).matched.as_deref(),
+            Some("be")
+        );
+        assert_eq!(
+            dictionary.lookup("i've", None).matched.as_deref(),
+            Some("have")
+        );
     }
 
     #[test]
@@ -909,7 +1188,7 @@ mod tests {
     #[test]
     fn looks_up_bundled_wordnet_data() {
         let dictionary = WordNet::new();
-        let lookup = dictionary.lookup("serendipity");
+        let lookup = dictionary.lookup("serendipity", None);
         assert!(lookup.found);
         assert_eq!(lookup.matched.as_deref(), Some("serendipity"));
         assert_eq!(
@@ -921,7 +1200,7 @@ mod tests {
     #[test]
     fn resolves_inflected_forms() {
         let dictionary = WordNet::new();
-        let lookup = dictionary.lookup("ran");
+        let lookup = dictionary.lookup("ran", None);
         assert!(lookup.found);
         assert_eq!(lookup.matched.as_deref(), Some("run"));
         assert_eq!(lookup.resolved_from.as_deref(), Some("ran"));
@@ -930,14 +1209,20 @@ mod tests {
     #[test]
     fn prefers_the_more_common_morphological_base() {
         let dictionary = WordNet::new();
-        assert_eq!(dictionary.lookup("uses").matched.as_deref(), Some("use"));
-        assert_eq!(dictionary.lookup("does").matched.as_deref(), Some("do"));
+        assert_eq!(
+            dictionary.lookup("uses", None).matched.as_deref(),
+            Some("use")
+        );
+        assert_eq!(
+            dictionary.lookup("does", None).matched.as_deref(),
+            Some("do")
+        );
     }
 
     #[test]
     fn combines_multiple_exception_bases() {
         let dictionary = WordNet::new();
-        let lookup = dictionary.lookup("leaves");
+        let lookup = dictionary.lookup("leaves", None);
         assert!(lookup.found);
         assert_eq!(lookup.matched.as_deref(), Some("leaf / leave"));
     }
@@ -945,14 +1230,20 @@ mod tests {
     #[test]
     fn puts_the_most_frequent_part_of_speech_first() {
         let dictionary = WordNet::new();
-        let lookup = dictionary.lookup("run");
+        let lookup = dictionary.lookup("run", None);
         assert_eq!(lookup.groups[0].part_of_speech, "verb");
     }
 
     #[test]
     fn preserves_input_capitalization_for_exact_matches() {
         let dictionary = WordNet::new();
-        assert_eq!(dictionary.lookup("NASA").matched.as_deref(), Some("NASA"));
-        assert_eq!(dictionary.lookup("U.S.").matched.as_deref(), Some("U.S."));
+        assert_eq!(
+            dictionary.lookup("NASA", None).matched.as_deref(),
+            Some("NASA")
+        );
+        assert_eq!(
+            dictionary.lookup("U.S.", None).matched.as_deref(),
+            Some("U.S.")
+        );
     }
 }
