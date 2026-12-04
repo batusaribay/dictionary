@@ -29,6 +29,9 @@ output shows at most 12 words per relation and says how many were left out;
 `--json` carries the full list. `--pos` keeps one part of speech, and `--exact`
 turns off the inflection fallback and suggestions.
 
+When stdin is not a terminal, each non-empty line is one lookup; `--suggest`
+stays off for batches to avoid a full index search per line.
+
 Output wraps to the terminal width, up to 100 columns, and stays plain text.
 Output goes to stdout by default. `--pager` uses `$PAGER`, or less when it is
 unset, and `--slow` prints at 1200 characters per minute. The two flags are
@@ -69,25 +72,9 @@ printf 'hello\nworld\n' | dictionary --suggest
 dictionary -
 ```
 
-## Notes
-
-When stdin is not a terminal, each non-empty line is one lookup, so word lists
-can be piped in. With `--json`, one word prints an object and several words
-print an array. Pass `-` as the word to read stdin even when a terminal is
-attached.
-
-Suggestions are off when several words are read at once, because a long list of
-misspellings would pay for a search of the whole index on every line. Pass
-`--suggest` to turn them back on for batch input.
-
-Every run decompresses the bundled WordNet files, so a cold lookup takes around
-150 ms; a batch pays that cost once.
-
 ## Config
 
-Optional. Reads `~/.config/dictionary/config.toml` if present, or
-`%APPDATA%\dictionary\config.toml` on Windows. Flags override the file;
-defaults apply otherwise.
+**Path:** `~/.config/dictionary/config.toml`
 
 ```toml
 limit = 5
