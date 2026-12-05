@@ -68,7 +68,7 @@ pub fn render_lookup(lookup: &Lookup, options: &RenderOptions) -> String {
             output.push_str(&options.theme.paint(
                 Role::Muted,
                 &format!(
-                    "… {omitted} more {} sense{} · use --all",
+                    "… {omitted} more {} sense{}",
                     group.part_of_speech,
                     if omitted == 1 { "" } else { "s" }
                 ),
