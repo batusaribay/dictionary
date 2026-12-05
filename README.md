@@ -32,7 +32,8 @@ turns off the inflection fallback and suggestions.
 When stdin is not a terminal, each non-empty line is one lookup; `--suggest`
 stays off for batches to avoid a full index search per line.
 
-Output wraps to the terminal width, up to 100 columns, and stays plain text.
+Output wraps to the terminal width, up to 100 columns, and stays plain text;
+`--no-wrap` keeps prose as authored instead.
 Output goes to stdout by default. `--pager` uses `$PAGER`, or less when it is
 unset, and `--slow` prints at 1200 characters per minute. The two flags are
 mutually exclusive. `--speak` reads the lookup aloud through a local Piper voice
@@ -57,6 +58,7 @@ Options:
       --exact         Match the exact key only, without fallback or suggestions
       --pager      Page output through $PAGER, or less
       --slow       Print output at 1200 characters per minute
+      --no-wrap    Do not wrap prose to the terminal width
       --speak      Read the lookup aloud with Piper
       --license    Print license information and exit
   -h, --help          Print help
@@ -82,6 +84,9 @@ dictionary -
 
 ```toml
 limit = 5
+
+# Set to false to keep prose on one line.
+# wrap = false
 ```
 
 ## Installation

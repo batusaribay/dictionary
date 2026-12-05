@@ -8,6 +8,7 @@ use serde::Deserialize;
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub limit: Option<usize>,
+    pub wrap: Option<bool>,
 }
 
 impl Config {
@@ -72,9 +73,10 @@ mod tests {
 
     #[test]
     fn accepts_a_valid_limit() {
-        let config: Config = toml::from_str("limit = 2").unwrap();
+        let config: Config = toml::from_str("limit = 2\nwrap = false").unwrap();
         config.validate().unwrap();
         assert_eq!(config.limit, Some(2));
+        assert_eq!(config.wrap, Some(false));
     }
 
     #[test]

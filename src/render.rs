@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use crate::theme::{Role, Theme};
 use crate::wordnet::{Lookup, Relation};
 
@@ -91,9 +93,13 @@ fn render_sense(
 ) {
     let number = format!("{number}.");
     let hanging = 4 + number.len() + 1;
-    let available = options.width.saturating_sub(hanging).max(20);
+    let available = if options.width == 0 {
+        0
+    } else {
+        options.width.saturating_sub(hanging).max(20)
+    };
 
-    for (line_index, line) in textwrap::wrap(definition, available).iter().enumerate() {
+    for (line_index, line) in wrap_lines(definition, available).iter().enumerate() {
         if line_index == 0 {
             output.push_str("    ");
             output.push_str(&options.theme.paint(Role::Bold, &number));
@@ -151,8 +157,12 @@ fn push_labeled(
     width: usize,
     theme: Theme,
 ) {
-    let available = width.saturating_sub(indent + label.len()).max(20);
-    for (line_index, line) in textwrap::wrap(text, available).iter().enumerate() {
+    let available = if width == 0 {
+        0
+    } else {
+        width.saturating_sub(indent + label.len()).max(20)
+    };
+    for (line_index, line) in wrap_lines(text, available).iter().enumerate() {
         if line_index == 0 {
             output.push_str(&" ".repeat(indent));
             output.push_str(&theme.paint(Role::Muted, label));
@@ -172,8 +182,12 @@ fn push_wrapped(
     theme: Theme,
     role: Role,
 ) {
-    let available = width.saturating_sub(indent).max(20);
-    for line in textwrap::wrap(text, available) {
+    let available = if width == 0 {
+        0
+    } else {
+        width.saturating_sub(indent).max(20)
+    };
+    for line in wrap_lines(text, available) {
         output.push_str(&" ".repeat(indent));
         output.push_str(&theme.paint(role, &line));
         output.push('\n');
@@ -210,6 +224,15 @@ fn render_not_found(lookup: &Lookup, theme: Theme) -> String {
     }
 
     output
+}
+
+/// Wrap prose unless the width is zero, which disables wrapping.
+fn wrap_lines(text: &str, width: usize) -> Vec<Cow<'_, str>> {
+    if width == 0 {
+        text.split('\n').map(Cow::Borrowed).collect()
+    } else {
+        textwrap::wrap(text, width)
+    }
 }
 
 pub fn terminal_width() -> usize {
@@ -266,6 +289,19 @@ mod tests {
         assert!(rendered.contains("synonyms: trial, check"));
         assert!(rendered.contains("1 more noun sense"));
         assert!(!rendered.contains("\x1b["));
+    }
+
+    #[test]
+    fn zero_width_disables_wrapping() {
+        let options = RenderOptions {
+            limit: Some(1),
+            width: 0,
+            theme: Theme::plain(),
+        };
+        let rendered = render_lookup(&sample_lookup(), &options);
+        assert!(rendered.contains(
+            "    1. a procedure intended to establish the quality, performance, or reliability of something\n"
+        ));
     }
 
     #[test]

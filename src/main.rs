@@ -51,6 +51,10 @@ struct Cli {
     #[arg(long, value_name = "POS")]
     pos: Option<String>,
 
+    /// Do not wrap prose to the terminal width
+    #[arg(long)]
+    no_wrap: bool,
+
     /// Force spelling suggestions when reading several words
     #[arg(long, conflicts_with = "exact")]
     suggest: bool,
@@ -126,7 +130,11 @@ fn main() -> ExitCode {
     } else {
         Theme::plain()
     };
-    let options = RenderOptions::new(limit, theme);
+    let wrap = !cli.no_wrap && config.wrap.unwrap_or(true);
+    let mut options = RenderOptions::new(limit, theme);
+    if !wrap {
+        options.width = 0;
+    }
     let dictionary = WordNet::new();
     let pos = cli.pos.as_deref().map(|value| {
         Pos::parse(value).unwrap_or_else(|| {
