@@ -96,6 +96,18 @@ fn rejects_a_zero_limit() {
 }
 
 #[test]
+fn speak_rejects_other_output_modes() {
+    for args in [
+        ["--speak", "--json", "run"],
+        ["--speak", "--pager", "run"],
+        ["--speak", "--slow", "run"],
+    ] {
+        let out = dictionary(&args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
 fn pager_requires_a_terminal() {
     let out = dictionary(&["--pager", "run"]);
     assert_eq!(out.status.code(), Some(2));

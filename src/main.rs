@@ -1,5 +1,4 @@
 mod config;
-mod output;
 mod render;
 mod theme;
 mod wordnet;
@@ -67,6 +66,10 @@ struct Cli {
     /// Print output at 1200 characters per minute
     #[arg(long, conflicts_with_all = ["pager", "json"])]
     slow: bool,
+
+    /// Read the lookup aloud with Piper
+    #[arg(long, conflicts_with_all = ["json", "pager", "slow"])]
+    speak: bool,
 
     /// Print license information and exit
     #[arg(long)]
@@ -197,6 +200,22 @@ fn main() -> ExitCode {
         let result = output::write(&output, mode);
         if let Err(error) = result {
             return output_error(error);
+        }
+    }
+
+    if cli.speak {
+        let mut options = RenderOptions::new(limit, Theme::plain());
+        options.width = 100_000;
+        let mut speech = String::new();
+        for (index, word) in words.iter().enumerate() {
+            if index > 0 {
+                speech.push('\n');
+            }
+            speech.push_str(&render_lookup(&lookup_word(word), &options));
+        }
+        if let Err(error) = speak::say(&speech) {
+            eprintln!("dictionary: {error}");
+            return ExitCode::from(1);
         }
     }
 

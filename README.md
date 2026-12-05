@@ -35,8 +35,10 @@ stays off for batches to avoid a full index search per line.
 Output wraps to the terminal width, up to 100 columns, and stays plain text.
 Output goes to stdout by default. `--pager` uses `$PAGER`, or less when it is
 unset, and `--slow` prints at 1200 characters per minute. The two flags are
-mutually exclusive. JSON is available for scripts. Nothing is fetched, cached,
-or sent anywhere.
+mutually exclusive. `--speak` reads the lookup aloud through a local Piper voice
+(`en_GB-jenny_dioco-medium` by default) and cannot be combined with `--pager`,
+`--slow`, or `--json`. JSON is available for scripts. Nothing is fetched,
+cached, or sent anywhere.
 
 ## Usage
 
@@ -53,9 +55,10 @@ Options:
       --pos <POS>     Only show noun, verb, adjective, or adverb
       --suggest       Force spelling suggestions when reading several words
       --exact         Match the exact key only, without fallback or suggestions
-      --pager         Page output through $PAGER, or less
-      --slow          Print output at 1200 characters per minute
-      --license       Print license information and exit
+      --pager      Page output through $PAGER, or less
+      --slow       Print output at 1200 characters per minute
+      --speak      Read the lookup aloud with Piper
+      --license    Print license information and exit
   -h, --help          Print help
   -V, --version       Print version
 ```
@@ -67,6 +70,7 @@ dictionary --all run
 dictionary --pos verb run
 dictionary --exact NASA
 dictionary --json ephemeral
+dictionary --speak serendipity
 printf 'hello\nworld\n' | dictionary
 printf 'hello\nworld\n' | dictionary --suggest
 dictionary -
@@ -74,7 +78,7 @@ dictionary -
 
 ## Config
 
-**Path:** `~/.config/dictionary/config.toml`
+`~/.config/dictionary/config.toml`
 
 ```toml
 limit = 5
@@ -82,7 +86,9 @@ limit = 5
 
 ## Installation
 
-**Requirements:** Rust 1.88+ and `git`.
+**Requirements:** Rust 1.88+, `git`, and
+[Piper 1.9+ with an English voice](https://github.com/batusaribay/tools#speech-setup)
+for `--speak`.
 
 ```bash
 cargo install --git https://github.com/batusaribay/dictionary.git --locked
