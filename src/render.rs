@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
-use crate::theme::{Role, Theme};
 use crate::wordnet::{Lookup, Relation};
+use theme::{Role, Theme};
 
 pub const DEFAULT_EXAMPLE_LIMIT: usize = 2;
 
@@ -309,7 +309,7 @@ mod tests {
         let options = RenderOptions {
             limit: Some(1),
             width: 60,
-            theme: Theme::always(),
+            theme: Theme::new(true),
         };
         let rendered = render_lookup(&sample_lookup(), &options);
         assert!(rendered.contains("\x1b[1;36mtest\x1b[0m"));

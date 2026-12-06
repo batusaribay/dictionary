@@ -1,6 +1,5 @@
 mod config;
 mod render;
-mod theme;
 mod wordnet;
 
 use std::io::{self, IsTerminal, Read, Write};
@@ -63,16 +62,16 @@ struct Cli {
     #[arg(long)]
     exact: bool,
 
-    /// Page output through $PAGER, or less
-    #[arg(long, conflicts_with_all = ["slow", "json"])]
-    pager: bool,
+    /// Print to stdout instead of opening the pager
+    #[arg(long)]
+    no_pager: bool,
 
     /// Print output at 1200 characters per minute
-    #[arg(long, conflicts_with_all = ["pager", "json"])]
+    #[arg(long, conflicts_with = "json")]
     slow: bool,
 
     /// Read the lookup aloud with Piper
-    #[arg(long, conflicts_with_all = ["json", "pager", "slow"])]
+    #[arg(long, conflicts_with_all = ["json", "slow"])]
     speak: bool,
 
     /// Print license information and exit
@@ -91,6 +90,10 @@ fn main() -> ExitCode {
     }
 
     if cli.word.is_none() && io::stdin().is_terminal() {
+        if cli.json {
+            eprintln!("dictionary: a word or phrase is required with --json");
+            return ExitCode::from(2);
+        }
         let mut command = Cli::command();
         let result = command.print_help().and_then(|()| {
             let mut stdout = io::stdout().lock();
@@ -114,19 +117,9 @@ fn main() -> ExitCode {
     } else {
         Some(cli.limit.or(config.limit).unwrap_or(DEFAULT_LIMIT))
     };
-    let mode = match output::Mode::resolve(cli.pager, cli.slow) {
-        Ok(mode) => mode,
-        Err(error) => {
-            eprintln!("dictionary: {error}");
-            return ExitCode::from(2);
-        }
-    };
-    if let Err(error) = output::require_terminal(mode) {
-        eprintln!("dictionary: {error}");
-        return ExitCode::from(2);
-    }
+    let mode = output::Mode::resolve(cli.no_pager, cli.slow);
     let theme = if mode.decorated() {
-        Theme::from_env()
+        Theme::auto()
     } else {
         Theme::plain()
     };
@@ -320,8 +313,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn output_modes_conflict() {
-        assert!(Cli::try_parse_from(["dictionary", "--pager", "--slow", "rust"]).is_err());
+    fn no_pager_and_slow_are_compatible() {
+        assert!(Cli::try_parse_from(["dictionary", "--no-pager", "--slow", "rust"]).is_ok());
         assert!(Cli::try_parse_from(["dictionary", "--slow", "rust"]).is_ok());
         assert!(Cli::try_parse_from(["dictionary", "rust"]).is_ok());
     }
