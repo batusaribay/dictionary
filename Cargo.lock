@@ -407,8 +407,8 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "output"
-version = "0.1.0"
-source = "git+https://github.com/batusaribay/tools#71245acce99d210febfca28f979f1e87eb38a573"
+version = "0.1.1"
+source = "git+https://github.com/batusaribay/tools#66273be14acf5405e5e677881400eee2dfbb5581"
 
 [[package]]
 name = "potential_utf"
@@ -525,7 +525,7 @@ checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
 [[package]]
 name = "speak"
 version = "0.1.0"
-source = "git+https://github.com/batusaribay/tools#71245acce99d210febfca28f979f1e87eb38a573"
+source = "git+https://github.com/batusaribay/tools#66273be14acf5405e5e677881400eee2dfbb5581"
 dependencies = [
  "ctrlc",
  "nix",
