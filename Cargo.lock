@@ -409,7 +409,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "output"
 version = "0.2.0"
-source = "git+https://github.com/batusaribay/tools#07fdf7b9f9c4544267d30c5a383f2889a9e08058"
+source = "git+https://github.com/batusaribay/tools#77c69f9c2d0c5b294d61ee3cd00a123c45ea0edf"
 
 [[package]]
 name = "potential_utf"
@@ -525,8 +525,8 @@ checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
 
 [[package]]
 name = "speak"
-version = "0.1.1"
-source = "git+https://github.com/batusaribay/tools#07fdf7b9f9c4544267d30c5a383f2889a9e08058"
+version = "0.1.2"
+source = "git+https://github.com/batusaribay/tools#77c69f9c2d0c5b294d61ee3cd00a123c45ea0edf"
 dependencies = [
  "ctrlc",
  "nix",
@@ -593,7 +593,7 @@ dependencies = [
 [[package]]
 name = "theme"
 version = "0.1.0"
-source = "git+https://github.com/batusaribay/tools#07fdf7b9f9c4544267d30c5a383f2889a9e08058"
+source = "git+https://github.com/batusaribay/tools#77c69f9c2d0c5b294d61ee3cd00a123c45ea0edf"
 
 [[package]]
 name = "tinystr"
