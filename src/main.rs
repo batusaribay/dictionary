@@ -47,8 +47,8 @@ struct Cli {
     json: bool,
 
     /// Only show one part of speech: noun, verb, adjective, or adverb
-    #[arg(long, value_name = "POS")]
-    pos: Option<String>,
+    #[arg(long, value_name = "POS", value_parser = parse_pos)]
+    pos: Option<Pos>,
 
     /// Do not wrap prose to the terminal width
     #[arg(long)]
@@ -129,14 +129,7 @@ fn main() -> ExitCode {
         options.width = 0;
     }
     let dictionary = WordNet::new();
-    let pos = cli.pos.as_deref().map(|value| {
-        Pos::parse(value).unwrap_or_else(|| {
-            eprintln!(
-                "dictionary: unknown part of speech `{value}`; use noun, verb, adjective, or adverb"
-            );
-            std::process::exit(2);
-        })
-    });
+    let pos = cli.pos;
 
     let words = match cli.word.as_deref() {
         Some(word) if word != "-" => vec![word.to_string()],
@@ -236,6 +229,12 @@ fn parse_limit(value: &str) -> Result<usize, String> {
     } else {
         Ok(limit)
     }
+}
+
+fn parse_pos(value: &str) -> Result<Pos, String> {
+    Pos::parse(value).ok_or_else(|| {
+        format!("unknown part of speech `{value}`; use noun, verb, adjective, or adverb")
+    })
 }
 
 fn read_words_from_stdin() -> io::Result<Vec<String>> {

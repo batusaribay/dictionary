@@ -24,16 +24,18 @@ spaces converted to underscores so phrases such as `ice cream` work. Exact
 matches come first; WordNet exception lists and a small set of English suffix
 rules otherwise handle plurals, past tenses, and contractions. Each synset
 becomes a definition, examples, synonyms, and the useful relations from the
-WordNet pointers: antonyms, hypernyms, hyponyms, similar to, and also see. Text
-output shows at most 12 words per relation and says how many were left out;
-`--json` carries the full list. `--pos` keeps one part of speech, and `--exact`
-turns off the inflection fallback and suggestions.
+WordNet pointers: antonyms, hypernyms, hyponyms, entailments, similar to, and
+also see. Text output shows at most 12 words per relation and says how many
+were left out; `--json` carries the full list. `--pos` keeps one part of
+speech, and `--exact` turns off the inflection fallback and suggestions.
 
-When stdin is not a terminal, each non-empty line is one lookup; `--suggest`
-stays off for batches to avoid a full index search per line.
+When stdin is not a terminal, each non-empty line is one lookup; lines
+starting with `#` are skipped, and `--suggest` stays off for batches to avoid
+a full index search per line.
 
-Output wraps to the terminal width, up to 100 columns, and stays plain text;
-`--no-wrap` keeps prose as authored instead.
+Output wraps to the terminal width, up to 100 columns, and is plain when
+piped. On a terminal, headings and labels use the ANSI palette, except under
+`--slow`, which drops color. `--no-wrap` keeps prose as authored instead.
 Output goes to stdout by default. On a terminal it opens in `$PAGER`, or less
 when it is unset; `--no-pager` keeps stdout plain, and `NO_PAGER` disables
 paging for a session. `--slow` prints at 1200 characters per minute. `--speak`
@@ -50,19 +52,19 @@ Arguments:
   [WORD]  Word or phrase to look up
 
 Options:
-  -a, --all           Show every sense and example instead of the first 5 per part of speech
-  -n, --limit <N>     Maximum senses per part of speech (default: 5)
-      --json          Print JSON instead of formatted text (respects --limit)
-      --pos <POS>     Only show noun, verb, adjective, or adverb
-      --suggest       Force spelling suggestions when reading several words
-      --exact         Match the exact key only, without fallback or suggestions
+  -a, --all        Show every sense and example instead of the first 5 per part of speech
+  -n, --limit <N>  Maximum senses per part of speech (default: 5)
+      --json       Print JSON instead of formatted text (respects --limit)
+      --pos <POS>  Only show one part of speech: noun, verb, adjective, or adverb
+      --no-wrap    Do not wrap prose to the terminal width
+      --suggest    Force spelling suggestions when reading several words
+      --exact      Match the exact key only, without inflection fallback or suggestions
       --no-pager   Print to stdout instead of opening the pager
       --slow       Print output at 1200 characters per minute
-      --no-wrap    Do not wrap prose to the terminal width
       --speak      Read the lookup aloud with Piper
       --license    Print license information and exit
-  -h, --help          Print help
-  -V, --version       Print version
+  -h, --help       Print help
+  -V, --version    Print version
 ```
 
 ```bash

@@ -233,7 +233,15 @@ impl Dictionary {
         }
 
         let (mut matched, mut groups) = self.find(&exact_key, pos);
-        let exact = !groups.is_empty();
+        let exact_key_matched = !groups.is_empty();
+        let mut direct_match = exact_key_matched;
+
+        // Trailing punctuation and possessive apostrophes are stripped from the
+        // cleaned key, so try that spelling before inflection fallbacks.
+        if groups.is_empty() && !key.is_empty() && key != exact_key {
+            (matched, groups) = self.find(&key, pos);
+            direct_match = !groups.is_empty();
+        }
 
         if groups.is_empty() && !key.is_empty() {
             let bases: Vec<String> = self
@@ -273,7 +281,7 @@ impl Dictionary {
         }
 
         let found = !groups.is_empty();
-        let resolved_from = if found && !exact {
+        let resolved_from = if found && !direct_match {
             matched
                 .as_deref()
                 .map(normalize)
@@ -285,7 +293,7 @@ impl Dictionary {
 
         // Preserve the user's capitalization for exact matches ("NASA", "U.S.").
         if found && resolved_from.is_none() {
-            let display = if exact {
+            let display = if exact_key_matched {
                 display_exact(&query)
             } else {
                 display_form(&query)
@@ -774,8 +782,9 @@ fn relation_label(symbol: &str) -> Option<&'static str> {
         "!" => Some("antonyms"),
         "@" | "@i" => Some("hypernyms"),
         "~" | "~i" => Some("hyponyms"),
-        "*" => Some("similar to"),
-        "&" | "^" => Some("also see"),
+        "*" => Some("entailments"),
+        "&" => Some("similar to"),
+        "^" => Some("also see"),
         _ => None,
     }
 }
@@ -1177,6 +1186,31 @@ mod tests {
             dictionary.lookup("i've", None).matched.as_deref(),
             Some("have")
         );
+    }
+
+    #[test]
+    fn ignores_trailing_punctuation_on_lookup() {
+        let dictionary = WordNet::new();
+        for query in ["serendipity!", "serendipity.", "run,", "ice cream."] {
+            let lookup = dictionary.lookup(query, None);
+            assert!(lookup.found, "did not find {query}");
+            assert_eq!(lookup.resolved_from, None);
+        }
+        assert_eq!(
+            dictionary.lookup("serendipity!", None).matched.as_deref(),
+            Some("serendipity")
+        );
+        assert!(!dictionary.lookup_exact("run.", None).found);
+    }
+
+    #[test]
+    fn labels_wordnet_pointer_symbols() {
+        assert_eq!(relation_label("!"), Some("antonyms"));
+        assert_eq!(relation_label("@"), Some("hypernyms"));
+        assert_eq!(relation_label("~"), Some("hyponyms"));
+        assert_eq!(relation_label("*"), Some("entailments"));
+        assert_eq!(relation_label("&"), Some("similar to"));
+        assert_eq!(relation_label("^"), Some("also see"));
     }
 
     #[test]
